@@ -1,0 +1,484 @@
+##! experimental.givens
+##! experimental.access_modifiers
+
+##" CFPB complaints about money transfers, virtual currencies and money services, 2020-2024, with two simple rules that predict untimely company responses.
+
+// Working model for the dashboard (Assignment 5) and the untimely-response
+// model comparison (Assignment 6). model_before.malloy is the unchanged copy
+// of this file from before Assignment 6.
+
+// The three dashboard menus. An empty filter (f'') means "show everything".
+given:
+  # label="Company" control=select suggest { query=company_suggest dimension=company }
+  COMPANY :: filter<string> is f''
+
+  # label="State" control=multiselect suggest { query=state_suggest dimension=state }
+  STATE :: filter<string> is f''
+
+  # label="Date received"
+  DATE_RECEIVED :: filter<timestamptz> is f''
+
+  // Model evaluation filters. PERIOD starts on the held-out years so the
+  // headline numbers are honest; choose "All" to see 2020-2024 together.
+  # label="Period" control=select suggest { query=period_suggest dimension=sample_period }
+  PERIOD :: filter<string> is f'Evaluation 2023-2024'
+
+  # label="Sub-product" control=multiselect suggest { query=subproduct_suggest dimension=subproduct }
+  SUBPRODUCT :: filter<string> is f''
+
+  # label="Issue type" control=select suggest { query=issue_type_suggest dimension=issue_category }
+  ISSUE_TYPE :: filter<string> is f''
+
+  # label="Channel" control=select suggest { query=channel_suggest dimension=submitted_via }
+  CHANNEL :: filter<string> is f''
+
+// Raw columns are listed as public (safe, documented inputs) or internal (ids,
+// free text, and outcome fields that only the model's own definitions may use).
+#" One row per CFPB money-services complaint (2020-2024): volumes, fraud share, and how well two rules predict untimely responses.
+#(agent) "Untimely" means timely_response is false (is_untimely). It is rare: about 2% of complaints. Do not judge the prediction rules by accuracy; use the precision, recall and F1 measures.
+#(agent) Honest model performance is the Evaluation period (2023-2024): filter on is_evaluation_period or use the evaluation_* views. Model B's high-risk company list was chosen from 2020-2022 data, so Development-period numbers are optimistic.
+#(agent) The rules only use facts known before the company answers (company, sub-product, routing delay). Never use response or other outcome fields to predict timeliness.
+source: complaints_model is duckdb.table('https://huggingface.co/datasets/Isabelsmf/financial-complaints-2020-2024/resolve/main/complaints_zstd.parquet') include {
+  public:
+    #" Date and time the CFPB received the complaint.
+    date_received
+    #" Company the complaint is about.
+    company
+    #" Two-letter state of the consumer; missing states are the text 'None'.
+    state
+    #" CFPB product; every row is "Money transfer, virtual currency, or money service".
+    product
+    #" Type of money service, e.g. Virtual currency or Domestic (US) money transfer.
+    subproduct
+    #" Issue the consumer reported, e.g. Fraud or scam.
+    issue
+    #" Channel used to submit the complaint (Web, Phone, Referral, ...).
+    submitted_via
+    #" Consumer tags: Older American, Servicemember, both, or 'None'.
+    tags
+  internal:
+    complaint_id
+    subissue
+    zip_code
+    date_sent_to_company
+    company_response_to_consumer
+    company_public_response
+    timely_response
+} extend {
+  primary_key: complaint_id
+
+  // ---------- Descriptive dimensions (from the original model) ----------
+
+  #" How the company closed the complaint. Recorded after the response, so it is an outcome, not a predictor.
+  #(agent) Never use response to predict is_untimely: it is decided at the same time as the outcome.
+  dimension: response is company_response_to_consumer
+
+  #" Year the CFPB received the complaint.
+  # label="Year"
+  dimension: complaint_year is date_received.year
+
+  #" True when the reported issue is Fraud or scam.
+  dimension: is_fraud is issue = 'Fraud or scam'
+
+  #" Groups the reported issues into fraud or scam and all other complaints.
+  dimension: issue_category is
+    pick 'Fraud or scam' when is_fraud
+    else 'Other complaints'
+
+  // ---------- Outcome and train/test split ----------
+
+  #" The outcome to predict: true when the company did not respond on time.
+  dimension: is_untimely is timely_response = false
+
+  #" 'Development 2020-2022' is where the rules were designed; 'Evaluation 2023-2024' is where they are tested.
+  dimension: sample_period is
+    pick 'Development 2020-2022' when date_received < @2023-01-01
+    else 'Evaluation 2023-2024'
+
+  #" True for complaints received in 2023-2024, the held-out evaluation years.
+  dimension: is_evaluation_period is date_received >= @2023-01-01
+
+  // ---------- Predictors (known before the company responds) ----------
+
+  #" Days between the CFPB receiving the complaint and sending it to the company.
+  dimension: routing_delay_days is days(date_received to date_sent_to_company)
+
+  #" True for the 9 companies with at least 20 complaints and an untimely rate of at least 10% in 2020-2022.
+  dimension: is_high_risk_company is company ?
+    'ROBINHOOD MARKETS INC.'
+    | 'Conduent Incorporated'
+    | 'SANTANDER BANK, NATIONAL ASSOCIATION'
+    | 'AMALGAMATED TOKEN SERVICES, INC.'
+    | 'Skrill USA, Inc.'
+    | 'Paxful Holdings, Inc.'
+    | 'Circle Internet Financial'
+    | 'Klarna AB'
+    | 'FREEDOM FINANCIAL NETWORK'
+
+  #" True for sub-products with above-average untimely rates in 2020-2022: Virtual currency and Debt settlement.
+  dimension: is_high_risk_subproduct is subproduct ? 'Virtual currency' | 'Debt settlement'
+
+  // ---------- The two prediction rules ----------
+
+  #" Model A (baseline): predicts untimely when the complaint took 15 or more days to reach the company.
+  dimension: model_a_flag is routing_delay_days >= 15
+
+  #" Model B (improved): predicts untimely for a high-risk company, or a 15+ day routing delay on a high-risk sub-product.
+  dimension: model_b_flag is
+    is_high_risk_company
+    or (routing_delay_days >= 15 and is_high_risk_subproduct)
+
+  // ---------- Volume measures (from the original model) ----------
+
+  #" Number of complaint records.
+  # label="Total complaints"
+  measure: complaint_count is count()
+
+  #" Number of complaints classified as fraud or scam.
+  # label="Fraud complaints"
+  measure: fraud_count is complaint_count { where: is_fraud }
+
+  #" All complaints not counted as fraud or scam.
+  # label="Other complaints"
+  measure: other_count is complaint_count - fraud_count
+
+  #" Share of complaints classified as fraud or scam.
+  # percent label="% Fraud complaints"
+  measure: pct_fraud is fraud_count / complaint_count
+
+  // ---------- Outcome measures ----------
+
+  #" Number of complaints with an untimely response (the actual positives).
+  # label="Untimely complaints"
+  measure: untimely_count is complaint_count { where: is_untimely }
+
+  #" Share of complaints with an untimely response; empty when there are no complaints.
+  # percent label="% Untimely"
+  measure: untimely_rate is
+    pick null when complaint_count = 0
+    else untimely_count / complaint_count
+
+  // ---------- Model A: counts and scores ----------
+
+  #" Complaints Model A predicts will be untimely.
+  # label="A flagged"
+  measure: model_a_flagged is complaint_count { where: model_a_flag }
+
+  #" Model A true positives: flagged and actually untimely.
+  # label="A true positives"
+  measure: model_a_true_pos is complaint_count { where: model_a_flag and is_untimely }
+
+  #" Model A false positives: flagged but answered on time.
+  # label="A false positives"
+  measure: model_a_false_pos is model_a_flagged - model_a_true_pos
+
+  #" Model A false negatives: untimely but not flagged.
+  # label="A false negatives"
+  measure: model_a_false_neg is untimely_count - model_a_true_pos
+
+  #" Model A precision = true positives / flagged; empty when nothing is flagged.
+  # percent label="A precision"
+  measure: model_a_precision is
+    pick null when model_a_flagged = 0
+    else model_a_true_pos / model_a_flagged
+
+  #" Model A recall = true positives / untimely complaints; empty when none are untimely.
+  # percent label="A recall"
+  measure: model_a_recall is
+    pick null when untimely_count = 0
+    else model_a_true_pos / untimely_count
+
+  #" Model A F1 = 2*TP / (flagged + untimely), the harmonic mean of precision and recall; empty when both are 0.
+  # number="0.000" label="A F1"
+  measure: model_a_f1 is
+    pick null when model_a_flagged + untimely_count = 0
+    else 2 * model_a_true_pos / (model_a_flagged + untimely_count)
+
+  // ---------- Model B: counts and scores ----------
+
+  #" Complaints Model B predicts will be untimely.
+  # label="B flagged"
+  measure: model_b_flagged is complaint_count { where: model_b_flag }
+
+  #" Model B true positives: flagged and actually untimely.
+  # label="B true positives"
+  measure: model_b_true_pos is complaint_count { where: model_b_flag and is_untimely }
+
+  #" Model B false positives: flagged but answered on time.
+  # label="B false positives"
+  measure: model_b_false_pos is model_b_flagged - model_b_true_pos
+
+  #" Model B false negatives: untimely but not flagged.
+  # label="B false negatives"
+  measure: model_b_false_neg is untimely_count - model_b_true_pos
+
+  #" Model B precision = true positives / flagged; empty when nothing is flagged.
+  # percent label="B precision"
+  measure: model_b_precision is
+    pick null when model_b_flagged = 0
+    else model_b_true_pos / model_b_flagged
+
+  #" Model B recall = true positives / untimely complaints; empty when none are untimely.
+  # percent label="B recall"
+  measure: model_b_recall is
+    pick null when untimely_count = 0
+    else model_b_true_pos / untimely_count
+
+  #" Model B F1 = 2*TP / (flagged + untimely), the harmonic mean of precision and recall; empty when both are 0.
+  # number="0.000" label="B F1"
+  measure: model_b_f1 is
+    pick null when model_b_flagged + untimely_count = 0
+    else 2 * model_b_true_pos / (model_b_flagged + untimely_count)
+
+  // ---------- Differences (B minus A) ----------
+
+  #" Model B precision minus Model A precision, in percentage points.
+  # percent label="Precision diff (B-A)"
+  measure: precision_diff_b_minus_a is model_b_precision - model_a_precision
+
+  #" Model B recall minus Model A recall, in percentage points.
+  # percent label="Recall diff (B-A)"
+  measure: recall_diff_b_minus_a is model_b_recall - model_a_recall
+
+  #" Model B F1 minus Model A F1; positive means Model B is better.
+  # number="0.000" label="F1 diff (B-A)"
+  measure: f1_diff_b_minus_a is model_b_f1 - model_a_f1
+
+  // ---------- Benchmarks: each group compared with the whole query result ----------
+
+  #" Model B F1 over every row of the query, ignoring group_by: the benchmark a segment is compared with.
+  # number="0.000" label="Overall B F1"
+  measure: overall_model_b_f1 is all(model_b_f1)
+
+  #" Model B F1 in this group minus the overall Model B F1; negative means B does worse here than overall.
+  # number="0.000" label="B F1 vs overall"
+  measure: model_b_f1_vs_overall is model_b_f1 - all(model_b_f1)
+
+  #" Untimely rate in this group minus the overall untimely rate, in percentage points.
+  # percent label="Untimely rate vs overall"
+  measure: untimely_rate_vs_overall is untimely_rate - all(untimely_rate)
+
+  // ---------- Views from the original model ----------
+
+  #" Complaints per year.
+  # line_chart
+  view: by_year is {
+    group_by: complaint_year
+    aggregate: complaint_count
+    order_by: complaint_year
+  }
+
+  #" The 10 most common issues.
+  # bar_chart
+  view: top_issues is {
+    group_by: issue
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  #" The 10 companies with the most complaints.
+  # bar_chart
+  view: top_companies is {
+    group_by: company
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  #" Share of complaints that are fraud or scam, per year.
+  # line_chart
+  view: fraud_by_year is {
+    group_by: complaint_year
+    aggregate: pct_fraud
+    order_by: complaint_year
+  }
+
+  #" Complaints split into fraud or scam and other complaints.
+  # bar_chart
+  view: by_category is {
+    group_by: issue_category
+    aggregate: complaint_count
+    order_by: complaint_count desc
+  }
+
+  #" How companies closed complaints, with fraud and other counts.
+  view: by_response is {
+    group_by:
+      # label="Company response"
+      response
+    aggregate: complaint_count, fraud_count, other_count
+    order_by: complaint_count desc
+  }
+
+  #" One-company summary: totals, yearly trend, top issues and fraud share.
+  # dashboard
+  view: company_report is {
+    aggregate: complaint_count, fraud_count, pct_fraud
+    nest: by_year, top_issues, fraud_by_year
+  }
+
+  #" The 10 companies with the most fraud or scam complaints.
+  # bar_chart
+  view: top_fraud_companies is {
+    where: is_fraud
+    group_by:
+      # label="Company"
+      company
+    aggregate: fraud_count
+    order_by: fraud_count desc
+    limit: 10
+  }
+
+  // ---------- Model comparison views ----------
+
+  #" Sample size, untimely rate, and precision, recall and F1 of both models, plus B-A differences.
+  view: performance_metrics is {
+    aggregate:
+      complaint_count
+      untimely_count
+      untimely_rate
+      model_a_flagged
+      model_a_precision
+      model_a_recall
+      model_a_f1
+      model_b_flagged
+      model_b_precision
+      model_b_recall
+      model_b_f1
+      precision_diff_b_minus_a
+      recall_diff_b_minus_a
+      f1_diff_b_minus_a
+  }
+
+  #" Both models side by side for the Development and Evaluation periods.
+  view: model_comparison is { group_by: sample_period } + performance_metrics + {
+    order_by: sample_period
+  }
+
+  #" Confusion-matrix counts (true positives, false positives, false negatives) for both models by period.
+  view: confusion_counts is {
+    group_by: sample_period
+    aggregate:
+      complaint_count
+      untimely_count
+      model_a_true_pos
+      model_a_false_pos
+      model_a_false_neg
+      model_b_true_pos
+      model_b_false_pos
+      model_b_false_neg
+    order_by: sample_period
+  }
+
+  #" Held-out 2023-2024 performance of both models, per year.
+  view: evaluation_by_year is { where: is_evaluation_period group_by: complaint_year } + performance_metrics + {
+    order_by: complaint_year
+  }
+
+  #" Held-out 2023-2024 performance of both models, per sub-product.
+  view: evaluation_by_subproduct is { where: is_evaluation_period group_by: subproduct } + performance_metrics + {
+    order_by: complaint_count desc
+  }
+
+  #" Held-out 2023-2024 performance of both models for fraud or scam versus other complaints.
+  view: evaluation_by_issue_category is { where: is_evaluation_period group_by: issue_category } + performance_metrics + {
+    order_by: issue_category
+  }
+
+  #" Held-out 2023-2024 performance of both models, per submission channel.
+  view: evaluation_by_channel is { where: is_evaluation_period group_by: submitted_via } + performance_metrics + {
+    order_by: complaint_count desc
+  }
+
+  // ---------- Chart-ready views for the evaluation dashboards ----------
+  // No period filter here: each dashboard applies its own filters.
+
+  #" One row per sub-product with at least 10 untimely responses: both models' scores, sample sizes, and differences from Model A and from the overall result.
+  view: segment_comparison is {
+    group_by: subproduct
+    aggregate:
+      complaint_count
+      untimely_count
+      untimely_rate
+      untimely_rate_vs_overall
+      model_a_flagged
+      model_a_precision
+      model_a_recall
+      model_a_f1
+      model_b_flagged
+      model_b_precision
+      model_b_recall
+      model_b_f1
+      f1_diff_b_minus_a
+      overall_model_b_f1
+      model_b_f1_vs_overall
+    // Fewer than 10 untimely responses makes precision, recall and F1 too noisy to compare.
+    having: untimely_count >= 10
+    order_by: complaint_count desc
+  }
+
+  #" One row per year: both models' F1, precision and recall, with sample sizes and the B-A difference.
+  view: yearly_comparison is {
+    group_by:
+      # label="Year"
+      received_year is year(date_received)
+      sample_period
+    aggregate:
+      complaint_count
+      untimely_count
+      model_a_precision
+      model_a_recall
+      model_a_f1
+      model_b_precision
+      model_b_recall
+      model_b_f1
+      f1_diff_b_minus_a
+    order_by: received_year
+  }
+}
+
+// Options for the Company menu. Only companies with complaints in the chosen state(s) appear.
+query: company_suggest is complaints_model -> {
+  where: state ~ $STATE
+  group_by: company
+  order_by: company
+  limit: 1000
+}
+
+// Options for the State menu. Missing states are stored as the text 'None', so that is left out.
+query: state_suggest is complaints_model -> {
+  where: state != 'None'
+  group_by: state
+  order_by: state
+  limit: 100
+}
+
+// Options for the model evaluation filters. Each list narrows to match the other filters.
+query: period_suggest is complaints_model -> {
+  group_by: sample_period
+  order_by: sample_period desc
+}
+
+query: subproduct_suggest is complaints_model -> {
+  where:
+    sample_period ~ $PERIOD,
+    issue_category ~ $ISSUE_TYPE,
+    submitted_via ~ $CHANNEL
+  group_by: subproduct
+  order_by: subproduct
+}
+
+query: issue_type_suggest is complaints_model -> {
+  group_by: issue_category
+  order_by: issue_category
+}
+
+query: channel_suggest is complaints_model -> {
+  where:
+    sample_period ~ $PERIOD,
+    subproduct ~ $SUBPRODUCT,
+    issue_category ~ $ISSUE_TYPE
+  group_by: submitted_via
+  order_by: submitted_via
+}

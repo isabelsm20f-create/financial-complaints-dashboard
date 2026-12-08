@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key view (Plotly): Model B vs Model A by sub-product · Financial Complaints: Fraud, Scams and Untimely Responses</title>
+<link rel="stylesheet" href="./assets/site.css">
+
+</head>
+<body>
+<nav class="dash-nav"><a class="brand" href="./" title="Home" aria-label="Home"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.2 12 3.5l9 6.7"/><path d="M5.2 8.9V20h13.6V8.9"/><path d="M9.6 20v-6.2h4.8V20"/></svg></a><div class="dash-pick" data-open="0"><button type="button" aria-haspopup="menu" aria-expanded="false" title="All datasets and dashboards"><span class="lbl">Key view (Plotly): Model B vs Model A by sub-product</span><svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="panel" role="menu"><div class="list"><div class="grp" data-open="1"><div class="kids"><a class="leaf on" href="./eval_plotly.html" title="One row per sub-product with at least 10 untimely responses: both models' scores, sample sizes, and differences from Model A and from the overall result.
+Model B vs Model A F1 by sub-product, with sample sizes and differences from the baseline and from Model B overall (Plotly version)." data-find="  eval_plotly key view (plotly): model b vs model a by sub-product">Key view (Plotly): Model B vs Model A by sub-product</a><a class="leaf" href="./eval_react.html" title="One row per sub-product with at least 10 untimely responses: both models' scores, sample sizes, and differences from Model A and from the overall result.
+Model B vs Model A F1 by sub-product, with sample sizes and differences from the baseline and from Model B overall (React + SVG version)." data-find="  eval_react key view (react + svg): model b vs model a by sub-product">Key view (React + SVG): Model B vs Model A by sub-product</a><a class="leaf" href="./eval_vega.html" title="One row per sub-product with at least 10 untimely responses: both models' scores, sample sizes, and differences from Model A and from the overall result.
+Model B vs Model A F1 by sub-product, with sample sizes and differences from the baseline and from Model B overall (Vega-Lite version)." data-find="  eval_vega key view (vega-lite): model b vs model a by sub-product">Key view (Vega-Lite): Model B vs Model A by sub-product</a><a class="leaf" href="./model_evaluation.html" title="Compares the baseline rule (Model A) with the improved rule (Model B) for predicting untimely company responses. Starts on the held-out 2023-2024 complaints." data-find="  model_evaluation model evaluation: untimely response rules">Model Evaluation: Untimely Response Rules</a><a class="leaf" href="./overview.html" title="CFPB complaints about money transfers, virtual currencies and money services. &quot;Fraud&quot; means the complaint was categorized as &quot;Fraud or scam&quot;, not that fraud was confirmed. For dates, use &quot;Custom range&quot; within 2020–2024; the end date is not included." data-find="  overview financial complaints: fraud and scams (2020–2024)">Financial Complaints: Fraud and Scams (2020–2024)</a></div></div></div></div></div></nav>
+<script>
+(function(){
+  var p=document.querySelector('.dash-pick'); if(!p) return;
+  var btn=p.querySelector(':scope>button'), inp=p.querySelector('.filter input');
+  var grps=[].slice.call(p.querySelectorAll('.grp'));
+  var none=p.querySelector('.empty');
+  // How the page rendered: which branch holds the dashboard you are on. A
+  // cleared search restores this rather than whatever the search expanded.
+  var init=grps.map(function(g){return g.dataset.open==='1';});
+  function setOpen(g,on){
+    g.dataset.open=on?'1':'0';
+    var b=g.querySelector('.branch'); if(b) b.setAttribute('aria-expanded',on?'true':'false');
+  }
+  function openState(on){
+    p.dataset.open=on?'1':'0';
+    btn.setAttribute('aria-expanded',on?'true':'false');
+    if(!on&&inp){inp.value='';apply('');}
+    if(on&&inp){inp.focus();}
+  }
+  function apply(q){
+    q=q.trim().toLowerCase();
+    var hits=0;
+    grps.forEach(function(g,i){
+      var ds=g.dataset.ds||'', dsHit=!!q&&ds.indexOf(q)>=0;
+      var any=false;
+      [].slice.call(g.querySelectorAll('.leaf')).forEach(function(a){
+        var hit=!q||dsHit||(a.dataset.find||'').indexOf(q)>=0;
+        a.style.display=hit?'':'none'; if(hit){any=true;hits++;}
+      });
+      g.style.display=any?'':'none';
+      // While searching, everything that survived is open; with the box empty,
+      // back to how the page rendered.
+      setOpen(g,q?any:init[i]);
+    });
+    if(none) none.hidden=!q||hits>0;
+  }
+  btn.addEventListener('click',function(e){e.stopPropagation();openState(p.dataset.open!=='1');});
+  grps.forEach(function(g){
+    var b=g.querySelector('.branch'); if(!b) return;
+    b.addEventListener('click',function(e){
+      e.stopPropagation();
+      setOpen(g,g.dataset.open!=='1');
+    });
+  });
+  if(inp){inp.addEventListener('input',function(){apply(inp.value);});
+          inp.addEventListener('click',function(e){e.stopPropagation();});}
+  // Chrome inside the panel is not a dismissal — padding and the filter row's
+  // margin used to bubble to the document handler and close the menu.
+  var panel=p.querySelector('.panel');
+  if(panel) panel.addEventListener('click',function(e){e.stopPropagation();});
+  document.addEventListener('click',function(){ if(p.dataset.open==='1') openState(false); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') openState(false); });
+})();
+</script>
+<div id="root"></div>
+<script>
+window.__DASHBOARD__ = {"name":"eval_plotly","query":"segment_f1","title":"Key view (Plotly): Model B vs Model A by sub-product","description":"One row per sub-product with at least 10 untimely responses: both models' scores, sample sizes, and differences from Model A and from the overall result.\nModel B vs Model A F1 by sub-product, with sample sizes and differences from the baseline and from Model B overall (Plotly version).","entryFile":"dashboards/eval_plotly.malloy"};
+// Given SPECS (label/type/default/suggest) are introspected from the model's
+// given: declarations at BUILD time — the runtime reads them from here to draw
+// controls and seed initial values. Without them there are no controls and
+// every given starts empty.
+window.__GIVENS__ = [{"name":"PERIOD","type":"filter\u003cstring\u003e","filterType":"string","default":"Evaluation 2023-2024","tags":{"label":"Period","control":"select"},"suggest":{"dimension":"sample_period","query":"period_suggest"}},{"name":"SUBPRODUCT","type":"filter\u003cstring\u003e","filterType":"string","default":"","tags":{"label":"Sub-product","control":"multiselect"},"suggest":{"dimension":"subproduct","query":"subproduct_suggest"}},{"name":"ISSUE_TYPE","type":"filter\u003cstring\u003e","filterType":"string","default":"","tags":{"label":"Issue type","control":"select"},"suggest":{"dimension":"issue_category","query":"issue_type_suggest"}},{"name":"CHANNEL","type":"filter\u003cstring\u003e","filterType":"string","default":"","tags":{"label":"Channel","control":"select"},"suggest":{"dimension":"submitted_via","query":"channel_suggest"}}];
+// __INITIAL_GIVENS__ is NOT set here on purpose: the entry bundle sets it from
+// location.search using shared/givens-url, the same encoder the dev server uses.
+// An inline copy is what drifted last time (it stripped the dollar-sign prefix
+// the runtime keys off, so every shareable link fell back to defaults).
+</script>
+<script src="./assets/model-files.js"></script>
+<script type="module" src="./assets/eval_plotly.js"></script>
+</body>
+</html>

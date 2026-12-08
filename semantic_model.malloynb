@@ -1,0 +1,302 @@
+>>>markdown
+# Financial Complaints: A Semantic Model
+
+This dataset comes from the [Consumer Financial Protection Bureau (CFPB)](https://www.consumerfinance.gov/data-research/consumer-complaints/). It contains 66,236 complaints about money transfers, virtual currencies and money services from 2020 to 2024. Each row is one consumer complaint. I am using the same Parquet file I uploaded to Hugging Face for my previous assignment.
+
+A complaint about fraud does not necessarily mean that fraud was confirmed.
+>>>markdown
+## Before refactoring
+
+I started with five questions about the complaints.
+>>>malloy
+source: complaints is duckdb.table('https://huggingface.co/datasets/Isabelsmf/financial-complaints-2020-2024/resolve/main/complaints_zstd.parquet')
+>>>markdown
+How many complaints were received each year?
+>>>malloy
+run: complaints -> {
+  group_by: complaint_year is date_received.year
+  aggregate: complaint_count is count()
+  order_by: complaint_year
+}
+>>>markdown
+What were the most common issues?
+>>>malloy
+run: complaints -> {
+  group_by: issue
+  aggregate: complaint_count is count()
+  order_by: complaint_count desc
+  limit: 10
+}
+>>>markdown
+Which companies received the most complaints?
+>>>malloy
+run: complaints -> {
+  group_by: company
+  aggregate: complaint_count is count()
+  order_by: complaint_count desc
+  limit: 10
+}
+>>>markdown
+What percentage of complaints involved fraud each year?
+>>>malloy
+run: complaints -> {
+  group_by: complaint_year is date_received.year
+  aggregate:
+    complaint_count is count()
+    fraud_count is count() { where: issue = 'Fraud or scam' }
+    # percent
+    pct_fraud is count() { where: issue = 'Fraud or scam' } / count()
+  order_by: complaint_year
+}
+>>>markdown
+How did companies respond to complaints?
+>>>malloy
+run: complaints -> {
+  group_by: company_response_to_consumer
+  aggregate:
+    complaint_count is count()
+    fraud_count is count() { where: issue = 'Fraud or scam' }
+    other_count is count() - count() { where: issue = 'Fraud or scam' }
+  order_by: complaint_count desc
+}
+>>>markdown
+I used some of the same calculations more than once.
+
+| Expression | What it shows |
+|---|---|
+| `count()` | Total complaints |
+| `count() { where: issue = 'Fraud or scam' }` | Fraud or scam complaints |
+| `date_received.year` | Year the complaint was received |
+
+I also used the fraud count to calculate the percentage of fraud complaints and the number of other complaints.
+>>>markdown
+## Step 1: Measures
+
+Instead of typing the calculations every time, I can save them as measures.
+>>>malloy
+#" Consumer complaints about money services, 2020–2024.
+source: complaints_v1 is complaints extend {
+  #" Number of complaint records.
+  measure: complaint_count is count()
+
+  #" Complaints where the reported issue is Fraud or scam.
+  measure: fraud_count is count() { where: issue = 'Fraud or scam' }
+
+  #" All complaints not counted as fraud or scam.
+  measure: other_count is complaint_count - fraud_count
+
+  #" Fraud or scam complaints divided by all complaints.
+  # percent
+  measure: pct_fraud is fraud_count / complaint_count
+}
+
+run: complaints_v1 -> {
+  group_by: complaint_year is date_received.year
+  aggregate: complaint_count, fraud_count, pct_fraud
+  order_by: complaint_year
+}
+>>>markdown
+The numbers match Query 4. I get the same complaint counts and percentages without having to write out the calculations again.
+>>>markdown
+## Step 2: Dimensions
+
+I added a year, a fraud indicator and a category to separate fraud from other complaints. I also shortened the name of the company response column.
+>>>malloy
+#" CFPB complaints about money services. One row is one complaint.
+source: complaints_v2 is complaints extend {
+  rename: response is company_response_to_consumer
+  primary_key: complaint_id
+
+  #" Year the CFPB received the complaint.
+  dimension: complaint_year is date_received.year
+
+  #" True when the reported issue is Fraud or scam.
+  dimension: is_fraud is issue = 'Fraud or scam'
+
+  #" Groups the reported issues into fraud or scam and all other complaints.
+  dimension: issue_category is
+    pick 'Fraud or scam' when is_fraud
+    else 'Other complaints'
+
+  #" Number of complaint records.
+  measure: complaint_count is count()
+
+  #" Number of complaints classified as fraud or scam.
+  measure: fraud_count is complaint_count { where: is_fraud }
+
+  #" All complaints not counted as fraud or scam.
+  measure: other_count is complaint_count - fraud_count
+
+  #" Share of complaints classified as fraud or scam.
+  # percent
+  measure: pct_fraud is fraud_count / complaint_count
+}
+
+run: complaints_v2 -> {
+  group_by: complaint_year
+  aggregate: complaint_count
+  order_by: complaint_year
+}
+>>>markdown
+The numbers match Query 1 for all five years.
+>>>markdown
+## Step 3: Views
+
+I saved the queries I want to use again as views. This also makes it easier to combine them later.
+>>>malloy
+#" Complaint model with reusable charts and tables.
+source: complaints_v3 is complaints_v2 extend {
+  # line_chart
+  view: by_year is {
+    group_by: complaint_year
+    aggregate: complaint_count
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: top_issues is {
+    group_by: issue
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # bar_chart
+  view: top_companies is {
+    group_by: company
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # line_chart
+  view: fraud_by_year is {
+    group_by: complaint_year
+    aggregate: pct_fraud
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: by_category is {
+    group_by: issue_category
+    aggregate: complaint_count
+    order_by: complaint_count desc
+  }
+
+  view: by_response is {
+    group_by: response
+    aggregate: complaint_count, fraud_count, other_count
+    order_by: complaint_count desc
+  }
+}
+>>>markdown
+
+>>>malloy
+run: complaints_v3 -> by_year
+>>>malloy
+run: complaints_v3 -> top_issues
+>>>malloy
+run: complaints_v3 -> top_companies
+>>>malloy
+run: complaints_v3 -> fraud_by_year
+>>>malloy
+run: complaints_v3 -> by_category
+>>>malloy
+run: complaints_v3 -> by_response
+>>>markdown
+## Step 4: Nesting
+
+### Company profiles
+
+I want to see the most common issues and how complaints changed over time for each of the top three companies.
+>>>malloy
+run: complaints_v3 -> {
+  group_by: company
+  aggregate: complaint_count, fraud_count, pct_fraud
+  nest: by_year, top_issues
+  order_by: complaint_count desc
+  limit: 3
+}
+>>>markdown
+PayPal, Block and JPMorgan Chase had the most complaints in my earlier analysis. The two charts make it easier to see why their complaints differ, rather than only comparing totals.
+>>>markdown
+### Refining a view
+
+I narrowed the issues chart down to the top three issues for each of the same companies.
+>>>malloy
+run: complaints_v3 -> {
+  group_by: company
+  aggregate: complaint_count
+  nest: top_three_issues is top_issues + { limit: 3 }
+  order_by: complaint_count desc
+  limit: 3
+}
+>>>markdown
+PayPal's most common issue was managing mobile wallet accounts, whereas fraud or scam was the most common issue for Block and JPMorgan Chase.
+>>>markdown
+### Dashboard
+
+I combined the main numbers and charts so I can see them all in one place.
+>>>malloy
+# dashboard
+run: complaints_v3 -> {
+  aggregate: complaint_count, fraud_count, other_count, pct_fraud
+  nest: by_year, top_companies, fraud_by_year, by_category
+}
+>>>markdown
+The dashboard puts the total complaints next to the fraud share. It also shows how complaints changed over time and which companies received the most.
+>>>markdown
+### A report for one company
+
+I saved a smaller dashboard as a view and filtered it to PayPal.
+>>>malloy
+#" Complaint model with a reusable report for a selected company.
+source: complaints_model is complaints_v3 extend {
+  # dashboard
+  view: company_report is {
+    aggregate: complaint_count, fraud_count, pct_fraud
+    nest: by_year, top_issues, fraud_by_year
+  }
+}
+
+run: complaints_model -> company_report + { where: company = 'Paypal Holdings, Inc' }
+>>>markdown
+This report focuses on PayPal, which had 15,083 complaints in the dataset. I could use the same report for a different company by changing the filter.
+>>>markdown
+## Exploring with my model
+
+### 1. Did PayPal or Block have a higher percentage of fraud complaints?
+>>>malloy
+
+>>>malloy
+run: complaints_model -> {
+  where: company = 'Paypal Holdings, Inc' | 'Block, Inc.'
+  group_by: company
+  aggregate: complaint_count, fraud_count, pct_fraud
+  order_by: pct_fraud desc
+}
+>>>markdown
+In my earlier analysis, Block had a higher fraud share (33.48%) than PayPal (17.87%). I found this interesting because PayPal had more complaints overall.
+>>>markdown
+### 2. How do California and New York compare when looking at fraud complaints?
+>>>malloy
+run: complaints_model -> {
+  where: state = 'CA' | 'NY'
+  group_by: state
+  aggregate: complaint_count, fraud_count, pct_fraud
+  order_by: pct_fraud desc
+}
+>>>markdown
+California had 3,741 fraud complaints compared with 1,913 in New York in my previous analysis. However, their percentages were quite similar (41.24% and 40.15%).
+>>>markdown
+### 3. What were the most common complaint issues in California?
+>>>markdown
+
+>>>malloy
+run: complaints_model -> top_issues + { where: state = 'CA' }
+>>>markdown
+Fraud or scam was the most common issue in California (3,741 complaints), followed by other transaction problems (1,510), based on my earlier analysis. There was quite a big difference between the two.
+>>>markdown
+## What I learned
+
+Using measures and views makes the queries much shorter. I can change a filter or group the data differently without having to write the same calculations again. The complaint percentages are useful, but they do not tell me the actual fraud rate among a company's customers.

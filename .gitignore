@@ -1,0 +1,33 @@
+# Dependencies (reinstall with `npm install`)
+node_modules/
+
+# Secrets, credentials and tokens — never commit these
+.env
+.env.*
+*.pem
+*.key
+*.p12
+credentials*.json
+*credentials*
+*secret*
+*token*
+.netrc
+.npmrc
+
+# Personal / machine-specific local configuration
+.claude/settings.local.json
+.vscode/
+.idea/
+*.code-workspace
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Logs and temporary files
+*.log
+npm-debug.log*
+tmp/
+.cache/

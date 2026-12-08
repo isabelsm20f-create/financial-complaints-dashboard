@@ -1,0 +1,10 @@
+##! experimental.givens
+##! experimental.access_modifiers
+
+##" CFPB complaints about money transfers, virtual currencies and money services, 2020-2024, with two rules that predict untimely company responses.
+## dataset { title="Financial Complaints" }
+
+// Only the documented complaints_model source and the three dashboard menus are published.
+// The menu helper queries (company_suggest, state_suggest) stay inside complaints.malloy.
+import { complaints_model, COMPANY, STATE, DATE_RECEIVED } from "complaints.malloy"
+export { complaints_model, COMPANY, STATE, DATE_RECEIVED }

@@ -1,0 +1,52 @@
+##! experimental.givens
+
+import "../complaints.malloy"
+
+// Main Model Evaluation Dashboard. The layout and charts are in model_evaluation.jsx;
+// every number comes from the queries below.
+
+#" Compares the baseline rule (Model A) with the improved rule (Model B) for predicting untimely company responses. Starts on the held-out 2023-2024 complaints.
+# artifact { title="Model Evaluation: Untimely Response Rules" } dashboard { columns=12 }
+query: model_evaluation is complaints_model -> {
+  where:
+    sample_period ~ $PERIOD,
+    subproduct ~ $SUBPRODUCT,
+    issue_category ~ $ISSUE_TYPE,
+    submitted_via ~ $CHANNEL
+  # colspan=4
+  aggregate:
+    model_b_precision
+    model_a_precision
+    precision_diff_b_minus_a
+    model_b_recall
+    model_a_recall
+    recall_diff_b_minus_a
+    model_b_f1
+    model_a_f1
+    f1_diff_b_minus_a
+    complaint_count
+    untimely_count
+    untimely_rate
+    model_a_flagged
+    model_b_flagged
+    model_a_true_pos
+    model_b_true_pos
+}
+
+// The key view. eval_vega, eval_react and eval_plotly run exactly this query.
+query: segment_f1 is complaints_model -> segment_comparison + {
+  where:
+    sample_period ~ $PERIOD,
+    subproduct ~ $SUBPRODUCT,
+    issue_category ~ $ISSUE_TYPE,
+    submitted_via ~ $CHANNEL
+}
+
+// Every year, so the Period filter is deliberately not applied: the chart shows
+// how the rules hold up after the years they were designed on.
+query: yearly_f1 is complaints_model -> yearly_comparison + {
+  where:
+    subproduct ~ $SUBPRODUCT,
+    issue_category ~ $ISSUE_TYPE,
+    submitted_via ~ $CHANNEL
+}

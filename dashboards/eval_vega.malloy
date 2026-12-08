@@ -1,0 +1,17 @@
+##! experimental.givens
+
+import "../complaints.malloy"
+
+// Key view, Vega-Lite version. eval_vega, eval_react and eval_plotly run the SAME
+// query with the SAME filters (also used by model_evaluation); only the
+// drawing library in eval_vega.jsx differs.
+
+#" Model B vs Model A F1 by sub-product, with sample sizes and differences from the baseline and from Model B overall (Vega-Lite version).
+# artifact { title="Key view (Vega-Lite): Model B vs Model A by sub-product" }
+query: segment_f1 is complaints_model -> segment_comparison + {
+  where:
+    sample_period ~ $PERIOD,
+    subproduct ~ $SUBPRODUCT,
+    issue_category ~ $ISSUE_TYPE,
+    submitted_via ~ $CHANNEL
+}

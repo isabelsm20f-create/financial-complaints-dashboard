@@ -1,0 +1,105 @@
+// Original semantic model, copied from semantic_model.malloynb (sources only, no run: queries).
+// Keep this file unchanged. The dashboard uses complaints.malloy instead.
+
+source: complaints is duckdb.table('https://huggingface.co/datasets/Isabelsmf/financial-complaints-2020-2024/resolve/main/complaints_zstd.parquet')
+
+#" Consumer complaints about money services, 2020–2024.
+source: complaints_v1 is complaints extend {
+  #" Number of complaint records.
+  measure: complaint_count is count()
+
+  #" Complaints where the reported issue is Fraud or scam.
+  measure: fraud_count is count() { where: issue = 'Fraud or scam' }
+
+  #" All complaints not counted as fraud or scam.
+  measure: other_count is complaint_count - fraud_count
+
+  #" Fraud or scam complaints divided by all complaints.
+  # percent
+  measure: pct_fraud is fraud_count / complaint_count
+}
+
+#" CFPB complaints about money services. One row is one complaint.
+source: complaints_v2 is complaints extend {
+  rename: response is company_response_to_consumer
+  primary_key: complaint_id
+
+  #" Year the CFPB received the complaint.
+  dimension: complaint_year is date_received.year
+
+  #" True when the reported issue is Fraud or scam.
+  dimension: is_fraud is issue = 'Fraud or scam'
+
+  #" Groups the reported issues into fraud or scam and all other complaints.
+  dimension: issue_category is
+    pick 'Fraud or scam' when is_fraud
+    else 'Other complaints'
+
+  #" Number of complaint records.
+  measure: complaint_count is count()
+
+  #" Number of complaints classified as fraud or scam.
+  measure: fraud_count is complaint_count { where: is_fraud }
+
+  #" All complaints not counted as fraud or scam.
+  measure: other_count is complaint_count - fraud_count
+
+  #" Share of complaints classified as fraud or scam.
+  # percent
+  measure: pct_fraud is fraud_count / complaint_count
+}
+
+#" Complaint model with reusable charts and tables.
+source: complaints_v3 is complaints_v2 extend {
+  # line_chart
+  view: by_year is {
+    group_by: complaint_year
+    aggregate: complaint_count
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: top_issues is {
+    group_by: issue
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # bar_chart
+  view: top_companies is {
+    group_by: company
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # line_chart
+  view: fraud_by_year is {
+    group_by: complaint_year
+    aggregate: pct_fraud
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: by_category is {
+    group_by: issue_category
+    aggregate: complaint_count
+    order_by: complaint_count desc
+  }
+
+  view: by_response is {
+    group_by: response
+    aggregate: complaint_count, fraud_count, other_count
+    order_by: complaint_count desc
+  }
+}
+
+#" Complaint model with a reusable report for a selected company.
+source: complaints_model is complaints_v3 extend {
+  # dashboard
+  view: company_report is {
+    aggregate: complaint_count, fraud_count, pct_fraud
+    nest: by_year, top_issues, fraud_by_year
+  }
+}

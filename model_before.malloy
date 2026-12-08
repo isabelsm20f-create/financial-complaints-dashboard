@@ -1,0 +1,130 @@
+##! experimental.givens
+
+// Working model for the dashboard. It keeps the measures, dimensions and views
+// from complaints_original.malloy and adds the menus.
+
+// The three dashboard menus. An empty filter (f'') means "show everything".
+given:
+  # label="Company" control=select suggest { query=company_suggest dimension=company }
+  COMPANY :: filter<string> is f''
+
+  # label="State" control=multiselect suggest { query=state_suggest dimension=state }
+  STATE :: filter<string> is f''
+
+  # label="Date received"
+  DATE_RECEIVED :: filter<timestamptz> is f''
+
+source: complaints is duckdb.table('https://huggingface.co/datasets/Isabelsmf/financial-complaints-2020-2024/resolve/main/complaints_zstd.parquet')
+
+#" CFPB complaints about money services. One row is one complaint.
+source: complaints_model is complaints extend {
+  rename: response is company_response_to_consumer
+  primary_key: complaint_id
+
+  #" Year the CFPB received the complaint.
+  # label="Year"
+  dimension: complaint_year is date_received.year
+
+  #" True when the reported issue is Fraud or scam.
+  dimension: is_fraud is issue = 'Fraud or scam'
+
+  #" Groups the reported issues into fraud or scam and all other complaints.
+  dimension: issue_category is
+    pick 'Fraud or scam' when is_fraud
+    else 'Other complaints'
+
+  #" Number of complaint records.
+  # label="Total complaints"
+  measure: complaint_count is count()
+
+  #" Number of complaints classified as fraud or scam.
+  # label="Fraud complaints"
+  measure: fraud_count is complaint_count { where: is_fraud }
+
+  #" All complaints not counted as fraud or scam.
+  # label="Other complaints"
+  measure: other_count is complaint_count - fraud_count
+
+  #" Share of complaints classified as fraud or scam.
+  # percent label="% Fraud complaints"
+  measure: pct_fraud is fraud_count / complaint_count
+
+  # line_chart
+  view: by_year is {
+    group_by: complaint_year
+    aggregate: complaint_count
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: top_issues is {
+    group_by: issue
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # bar_chart
+  view: top_companies is {
+    group_by: company
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 10
+  }
+
+  # line_chart
+  view: fraud_by_year is {
+    group_by: complaint_year
+    aggregate: pct_fraud
+    order_by: complaint_year
+  }
+
+  # bar_chart
+  view: by_category is {
+    group_by: issue_category
+    aggregate: complaint_count
+    order_by: complaint_count desc
+  }
+
+  view: by_response is {
+    group_by:
+      # label="Company response"
+      response
+    aggregate: complaint_count, fraud_count, other_count
+    order_by: complaint_count desc
+  }
+
+  # dashboard
+  view: company_report is {
+    aggregate: complaint_count, fraud_count, pct_fraud
+    nest: by_year, top_issues, fraud_by_year
+  }
+
+  // New for the dashboard: ranks companies by fraud complaints instead of all complaints.
+  # bar_chart
+  view: top_fraud_companies is {
+    where: is_fraud
+    group_by:
+      # label="Company"
+      company
+    aggregate: fraud_count
+    order_by: fraud_count desc
+    limit: 10
+  }
+}
+
+// Options for the Company menu. Only companies with complaints in the chosen state(s) appear.
+query: company_suggest is complaints_model -> {
+  where: state ~ $STATE
+  group_by: company
+  order_by: company
+  limit: 1000
+}
+
+// Options for the State menu. Missing states are stored as the text 'None', so that is left out.
+query: state_suggest is complaints_model -> {
+  where: state != 'None'
+  group_by: state
+  order_by: state
+  limit: 100
+}

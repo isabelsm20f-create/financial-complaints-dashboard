@@ -1,0 +1,39 @@
+##! experimental.givens
+
+import "../complaints.malloy"
+
+#" CFPB complaints about money transfers, virtual currencies and money services. "Fraud" means the complaint was categorized as "Fraud or scam", not that fraud was confirmed. For dates, use "Custom range" within 2020–2024; the end date is not included.
+# artifact { title="Financial Complaints: Fraud and Scams (2020–2024)" } dashboard { columns=12 }
+query: overview is complaints_model -> {
+  // Filtering here, at the top, makes every KPI and chart follow all three menus.
+  where:
+    company ~ $COMPANY,
+    state ~ $STATE,
+    date_received ~ $DATE_RECEIVED
+
+  # colspan=3
+  aggregate: complaint_count, fraud_count, other_count, pct_fraud
+
+  # colspan=6
+  nest:
+    // Bars are used for years so a single selected year is still visible.
+    // The original views are line charts, so -line_chart turns that off first.
+    # break
+    # label="Complaints by year: fraud and other"
+    # -line_chart
+    # bar_chart { size.width=610 size.height=320 stack y=['fraud_count', 'other_count'] }
+    complaints_over_time is by_year + { aggregate: fraud_count, other_count }
+
+    # label="Fraud share of complaints by year"
+    # -line_chart
+    # bar_chart { size.width=610 size.height=320 }
+    fraud_by_year
+
+    # label="Top 10 companies by fraud complaints" colspan=12
+    # bar_chart { size.width=1280 size.height=340 }
+    top_fraud_companies
+
+    # label="How companies respond to complaints" colspan=12
+    # bar_chart { size.width=1280 size.height=300 stack y=['fraud_count', 'other_count'] }
+    by_response
+}

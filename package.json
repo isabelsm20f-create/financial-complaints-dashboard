@@ -1,0 +1,8 @@
+{
+  "name": "financial-complaints-dashboards",
+  "private": true,
+  "description": "Only dependency for the malloyyo dashboards: Plotly for dashboards/eval_plotly.jsx.",
+  "dependencies": {
+    "plotly.js-dist-min": "^4.3.1"
+  }
+}
