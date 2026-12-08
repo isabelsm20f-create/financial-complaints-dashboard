@@ -1,14 +1,13 @@
-// Shared pieces for the model evaluation dashboards (model_evaluation, eval_vega,
-// eval_react, eval_plotly), so all versions use the same filters, colours, labels
-// and tooltip fields. Every number shown comes from Malloy; this file only formats it.
+// Shared pieces for the model evaluation pages (model_evaluation, eval_vega,
+// eval_react, eval_plotly): filters, formatting, tooltip field lists, chart specs.
+// Every number shown comes from Malloy; this file only formats and draws it.
 import React from "react";
-import { Controls, Given, useUrlState } from "@malloyyo/dashboard";
+import { useUrlState } from "@malloyyo/dashboard";
+import { C, FONT } from "./AppShell.jsx";
 
-// One accent for Model B (the recommended rule); neutral greys for everything else.
-export const ACCENT = "#2563eb";
-export const NEUTRAL = "#9ca3af";
-export const GRID = "#e5e7eb";
-export const MUTED = "#6b7280";
+// Model B = forest green (the recommended rule), Model A = neutral grey.
+export const MODEL_B = C.forest;
+export const MODEL_A = C.grey;
 
 // The four evaluation filters, declared as givens in complaints.malloy.
 export const FILTERS = ["PERIOD", "SUBPRODUCT", "ISSUE_TYPE", "CHANNEL"];
@@ -53,105 +52,38 @@ export const FOCUSED_FIELDS = [
 export const formatField = (row, [field, , kind]) =>
   kind === "text" ? String(row[field] ?? "–") : fmt[kind](row[field]);
 
+// Split a long category name over two lines instead of cutting it off.
+export function wrapLabel(text, max = 30) {
+  const s = String(text ?? "");
+  if (s.length <= max) return [s];
+  const mid = Math.floor(s.length / 2);
+  let cut = s.lastIndexOf(" ", mid);
+  const after = s.indexOf(" ", mid);
+  if (cut < 0 || (after > 0 && after - mid < mid - cut)) cut = after;
+  return cut > 0 ? [s.slice(0, cut), s.slice(cut + 1)] : [s];
+}
+
 // Which tooltip design is showing. Kept in the URL (~tooltip=full) so a view can be shared.
 export function useTooltipDesign() {
   return useUrlState("tooltip", "focused");
 }
 
-const card = {
-  border: "1px solid var(--dash-border)",
-  borderRadius: "var(--dash-radius, 8px)",
-  background: "var(--dash-panel-bg)",
-  padding: "16px 20px",
-};
-
-export const styles = {
-  page: { maxWidth: 1120, margin: "0 auto", padding: "24px 24px 48px", color: "var(--dash-fg)" },
-  h1: { fontSize: 24, fontWeight: 650, margin: "0 0 4px" },
-  lead: { color: "var(--dash-muted)", margin: "0 0 16px", fontSize: 14, lineHeight: 1.5 },
-  h2: { fontSize: 17, fontWeight: 600, margin: "0 0 2px" },
-  note: { color: "var(--dash-muted)", fontSize: 13, margin: "0 0 12px", lineHeight: 1.45 },
-  card,
-};
-
-export function FilterBar() {
-  return (
-    <Controls>
-      {FILTERS.map((name) => (
-        <Given key={name} name={name} />
-      ))}
-    </Controls>
-  );
-}
-
-export function Legend() {
-  const dot = (color) => ({
-    display: "inline-block", width: 10, height: 10, borderRadius: "50%", background: color, marginRight: 6,
-  });
-  return (
-    <div style={{ display: "flex", gap: 18, fontSize: 13, color: "var(--dash-muted)", margin: "0 0 8px" }}>
-      <span><span style={dot(ACCENT)} />Model B (improved)</span>
-      <span><span style={dot(NEUTRAL)} />Model A (baseline)</span>
-      <span>
-        <span style={{ display: "inline-block", width: 16, borderTop: `2px dashed ${ACCENT}`, marginRight: 6, verticalAlign: "middle" }} />
-        Model B overall
-      </span>
-    </div>
-  );
-}
-
 export function TooltipToggle({ value, onChange }) {
-  const btn = (key, label) => (
-    <button
-      key={key}
-      onClick={() => onChange(key)}
-      aria-pressed={value === key}
-      style={{
-        font: "inherit", fontSize: 13, padding: "4px 12px", cursor: "pointer",
-        border: "1px solid var(--dash-border)",
-        background: value === key ? "var(--dash-fg)" : "transparent",
-        color: value === key ? "var(--dash-bg)" : "var(--dash-fg)",
-        borderRadius: key === "focused" ? "6px 0 0 6px" : "0 6px 6px 0",
-      }}
-    >
-      {label}
-    </button>
-  );
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--dash-muted)" }}>
-      Tooltip design:
-      <div style={{ display: "flex" }}>
-        {btn("focused", "2 · Focused")}
-        {btn("full", "1 · Full detail")}
-      </div>
+    <div className="seg" role="group" aria-label="Tooltip design">
+      <button aria-pressed={value === "focused"} onClick={() => onChange("focused")}>Tooltip: Focused</button>
+      <button aria-pressed={value === "full"} onClick={() => onChange("full")}>Full detail</button>
     </div>
   );
 }
 
-export function Status({ loading, error, rows }) {
-  if (error) return <p style={{ color: "var(--dash-danger)" }}>Query failed: {String(error.message ?? error)}</p>;
-  if (loading && !rows) return <p style={styles.note}>Loading…</p>;
-  if (rows && rows.length === 0)
-    return <p style={styles.note}>No sub-product has 10 or more untimely responses with these filters. Widen the filters.</p>;
-  return null;
-}
-
-// Common header for the three versions of the key view.
-export function KeyViewHeader({ library, tooltip, setTooltip }) {
+export function ModelLegend({ benchmark = true }) {
   return (
-    <>
-      <h1 style={styles.h1}>Find the sub-products where Model B's lead disappears</h1>
-      <p style={styles.lead}>
-        Key view drawn with <strong>{library}</strong>. Each row is a sub-product with at least 10 untimely
-        responses. The further the blue dot is to the right of the grey one, the more Model B improves on the
-        baseline. Starts on the held-out 2023–2024 complaints.
-      </p>
-      <FilterBar />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "16px 0 8px" }}>
-        <Legend />
-        <TooltipToggle value={tooltip} onChange={setTooltip} />
-      </div>
-    </>
+    <div className="legend">
+      <span><i style={{ background: MODEL_B }} />Model B</span>
+      <span><i style={{ background: MODEL_A }} />Model A</span>
+      {benchmark && <span><i className="dash" />B overall</span>}
+    </div>
   );
 }
 
@@ -174,43 +106,46 @@ export const vegaTooltip = (fields) =>
 
 const PTS_TRANSFORM = [{ calculate: "datum.untimely_rate_vs_overall * 100", as: "untimely_rate_vs_overall_pts" }];
 
-const VEGA_CONFIG = {
+export const VEGA_CONFIG = {
   background: null,
   view: { stroke: null },
-  font: "system-ui, -apple-system, Segoe UI, sans-serif",
+  font: FONT,
   axis: {
-    labelColor: MUTED, titleColor: MUTED, domainColor: GRID, tickColor: GRID, gridColor: GRID,
-    labelFontSize: 12, titleFontSize: 12, titleFontWeight: 500,
+    labelColor: C.muted, titleColor: C.muted, domainColor: C.line, tickColor: C.line, gridColor: C.greyLight,
+    labelFontSize: 12, titleFontSize: 11.5, titleFontWeight: 500, labelPadding: 6,
   },
 };
 
-// Dumbbell: one row per sub-product, grey dot = Model A, blue dot = Model B.
-// tooltipFields is FOCUSED_FIELDS or FULL_FIELDS (the two tooltip designs).
+// Wrapped label for a y axis: "line one|line two", split back into lines by labelExpr.
+export const withWrappedLabel = (rows, field, max = 30) =>
+  (rows || []).map((r) => ({ ...r, _label: wrapLabel(r[field], max).join("|") }));
+const WRAPPED_AXIS = { labelExpr: "split(datum.label, '|')", labelLimit: 0, labelLineHeight: 14 };
+
+// Dumbbell: one row per sub-product. Expects rows passed through withWrappedLabel.
 export function dumbbellSpec(tooltipFields) {
-  // Design 2 leads with the sub-product name; design 1 already lists it.
   const fields = tooltipFields === FOCUSED_FIELDS
     ? [["subproduct", "Sub-product", "text"], ...FOCUSED_FIELDS]
     : tooltipFields;
   const tooltip = vegaTooltip(fields);
   const x = (field) => ({
-    field, type: "quantitative", title: "F1 score (higher is better)",
-    scale: { domainMin: 0, nice: true }, axis: { format: ".2f", tickCount: 6 },
+    field, type: "quantitative", title: "F1 score",
+    scale: { domainMin: 0, nice: true }, axis: { format: ".2f", tickCount: 5 },
   });
   const y = {
-    field: "subproduct", type: "nominal", title: null,
+    field: "_label", type: "nominal", title: null,
     sort: { field: "complaint_count", order: "descending" },
-    axis: { labelLimit: 260, ticks: false, domain: false, labelPadding: 10 },
+    axis: { ...WRAPPED_AXIS, ticks: false, domain: false, labelPadding: 10, labelColor: C.ink },
   };
   return {
     config: VEGA_CONFIG,
     transform: PTS_TRANSFORM,
-    height: { step: 38 },
+    height: { step: 36 },
     layer: [
-      { mark: { type: "rule", stroke: GRID, strokeWidth: 4 }, encoding: { y, x: x("model_a_f1"), x2: { field: "model_b_f1" }, tooltip } },
+      { mark: { type: "rule", stroke: C.greyLight, strokeWidth: 5, strokeCap: "round" }, encoding: { y, x: x("model_a_f1"), x2: { field: "model_b_f1" }, tooltip } },
       // No y here, so the benchmark is one vertical line across all rows.
-      { mark: { type: "rule", stroke: ACCENT, strokeDash: [4, 4], opacity: 0.7 }, encoding: { x: { aggregate: "max", field: "overall_model_b_f1", type: "quantitative" } } },
-      { mark: { type: "point", filled: true, size: 130, color: NEUTRAL, opacity: 1 }, encoding: { y, x: x("model_a_f1"), tooltip } },
-      { mark: { type: "point", filled: true, size: 150, color: ACCENT, opacity: 1 }, encoding: { y, x: x("model_b_f1"), tooltip } },
+      { mark: { type: "rule", stroke: C.forest, strokeDash: [3, 4], opacity: 0.55 }, encoding: { x: { aggregate: "max", field: "overall_model_b_f1", type: "quantitative" } } },
+      { mark: { type: "point", filled: true, size: 120, color: MODEL_A, opacity: 1 }, encoding: { y, x: x("model_a_f1"), tooltip } },
+      { mark: { type: "point", filled: true, size: 140, color: MODEL_B, opacity: 1, stroke: "#fff", strokeWidth: 1.5 }, encoding: { y, x: x("model_b_f1"), tooltip } },
     ],
   };
 }
@@ -226,21 +161,40 @@ export function yearlySpec() {
     ["complaint_count", "Complaints", "int"],
     ["untimely_count", "Untimely (actual)", "int"],
   ]);
-  const x = { field: "received_year", type: "ordinal", title: null, axis: { labelAngle: 0 } };
+  const x = { field: "received_year", type: "ordinal", title: null, axis: { labelAngle: 0, ticks: false } };
   const y = (field) => ({ field, type: "quantitative", title: "F1 score", scale: { domainMin: 0 }, axis: { format: ".2f", tickCount: 5 } });
   return {
     config: VEGA_CONFIG,
-    height: 240,
+    height: 236,
     encoding: { x },
     layer: [
       {
         transform: [{ filter: "indexof(datum.sample_period, 'Evaluation') == 0" }],
-        mark: { type: "rect", color: "#f3f4f6" },
+        mark: { type: "rect", color: C.greenWash, opacity: 0.8 },
       },
-      { mark: { type: "line", color: NEUTRAL, strokeWidth: 2 }, encoding: { y: y("model_a_f1") } },
-      { mark: { type: "line", color: ACCENT, strokeWidth: 2.5 }, encoding: { y: y("model_b_f1") } },
-      { mark: { type: "point", filled: true, size: 70, color: NEUTRAL, opacity: 1 }, encoding: { y: y("model_a_f1"), tooltip } },
-      { mark: { type: "point", filled: true, size: 80, color: ACCENT, opacity: 1 }, encoding: { y: y("model_b_f1"), tooltip } },
+      { mark: { type: "line", color: MODEL_A, strokeWidth: 2 }, encoding: { y: y("model_a_f1") } },
+      { mark: { type: "line", color: MODEL_B, strokeWidth: 2.5 }, encoding: { y: y("model_b_f1") } },
+      { mark: { type: "point", filled: true, size: 60, color: MODEL_A, opacity: 1 }, encoding: { y: y("model_a_f1"), tooltip } },
+      { mark: { type: "point", filled: true, size: 75, color: MODEL_B, opacity: 1 }, encoding: { y: y("model_b_f1"), tooltip } },
     ],
   };
+}
+
+// Side panel shared by the three Visualization Comparison pages.
+export function VersionPanel({ engine, how, design1, design2 }) {
+  return (
+    <section className="card">
+      <div className="card-head"><h2 className="card-title">About this version</h2></div>
+      <dl className="spec">
+        <dt>Chart engine</dt><dd>{engine}</dd>
+        <dt>How it draws</dt><dd>{how}</dd>
+        <dt>Query</dt><dd><code>segment_f1</code> (same in all three)</dd>
+      </dl>
+      <div className="card-head" style={{ marginTop: 16 }}><h2 className="card-title">Tooltip designs</h2></div>
+      <dl className="spec">
+        <dt>Focused</dt><dd>{design2}</dd>
+        <dt>Full detail</dt><dd>{design1}</dd>
+      </dl>
+    </section>
+  );
 }

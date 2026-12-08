@@ -78,11 +78,14 @@ Example filter check done in the browser: Channel = Phone, 2023–2024 → 1,970
 | `dashboards/eval_vega.malloy` + `.jsx` | Key view in Vega-Lite (`<VegaChart>`) |
 | `dashboards/eval_react.malloy` + `.jsx` | Key view in plain React + SVG |
 | `dashboards/eval_plotly.malloy` + `.jsx` | Key view in Plotly (`plotly.js-dist-min`, installed with npm) |
-| `dashboards/lib/evalShared.jsx` | Shared filters, colours, formatters, tooltip field lists, Vega specs |
+| `dashboards/lib/evalShared.jsx` | Shared filters, formatters, tooltip field lists, Vega specs |
+| `dashboards/lib/AppShell.jsx` | Site-wide design (added in the redesign, section 11): palette, navigation bar, filter bar, cards, loading states |
+| `dashboards/overview.jsx` | Assignment 5 overview drawn in the site design; runs the unchanged `overview` query |
+| `dashboards/index.jsx` | Landing page: opens Model Evaluation |
 
 - All three key-view versions (and the main dashboard) run the same `segment_f1` query, `complaints_model -> segment_comparison`, with the same four `where:` filters. I checked with `diff` that the query text is identical.
 - Filters (givens in `complaints.malloy`): Period (select, starts at "Evaluation 2023-2024"), Sub-product (multi-select), Issue type (select), Channel (select). The Sub-product and Channel lists narrow to match the other filters.
-- Colours: one accent (blue `#2563eb`) for Model B, neutral greys for Model A, grids and text.
+- Colours: originally one blue accent (`#2563eb`); after the redesign Model B is forest green `#183B35`, Model A neutral grey `#A9ABA6`, with muted green `#397865` for positive differences (section 11).
 - Benchmark differences are computed in Malloy: `f1_diff_b_minus_a`, `model_b_f1_vs_overall` (uses `all()`), `untimely_rate_vs_overall`, `overall_model_b_f1`.
 
 ## 7. Tooltip designs tried (two per layer)
@@ -127,3 +130,39 @@ Differences observed:
 ## 10. Human feedback
 
 None collected yet. Add real comments from classmates or the instructor here before using them in the reflection.
+
+## 11. Website redesign (presentation only)
+
+**What did not change:** `complaints.malloy`, every dashboard `.malloy` file (queries, givens, filters, `having` thresholds), every Malloy measure, and `model_before.malloy` (checksum `c8946b69…` before and after). All three key-view versions and both tooltip designs per version are kept. I made the changes in React/CSS only.
+
+| Area | Before | After |
+|---|---|---|
+| Palette | Blue accent `#2563eb`, white, grey | Forest green `#183B35` (nav bar, Model B, headings), muted green `#397865` (positive differences, accents), warm off-white page `#F6F4EF`, neutral grey `#A9ABA6` (Model A) |
+| Navigation | malloyyo's black bar with a dropdown switcher | One custom bar on every page: **Overview · Model Evaluation · Visualization Comparison: Vega-Lite · React · Plotly**, active page highlighted. The malloyyo bar is hidden with CSS |
+| Landing page | "About" list of dashboards | `index.html` opens Model Evaluation directly |
+| Filters | Above each page's title, inside the content | Horizontal bar directly under the nav. Evaluation filters are carried along when moving between the four evaluation pages |
+| Model Evaluation | Long title and lead paragraph, charts stacked | Short title, four KPI cards (B large, A grey, B − A badge, counts behind each number, sample card), F1 by sub-product and F1 by year **side by side**, key findings, collapsible methodology |
+| Definitions | Repeated paragraphs on each page | Precision/recall/F1/sample definitions in ⓘ hover tips; rules, test years, leakage and segment threshold in the Methodology section |
+| Key findings | none | Five findings with the actual 2023–2024 numbers (F1 0.129 vs 0.030; 535 of 639 untimely missed; F1 0.402 in 2021 → 0.106 in 2023; International money transfer 184 untimely, B caught 2, A caught 3; company list alone F1 0.139). Labelled as default-filter results, since this text does not change with the filters |
+| Three versions | Separate pages each with long explanatory headers | Grouped as "Visualization Comparison"; same chart card, legend and tooltip switch on each, plus a compact "About this version" panel |
+| Overview | Tag-only Malloy dashboard | Same `overview` query, drawn in the shared design: 4 KPI cards, 2 × 2 chart grid |
+| Loading message | "No sub-product has 10 or more untimely responses…" could appear while the query was still running | Shimmer placeholder while loading; the empty message only appears after a query has finished with no rows |
+| Long labels | Cut off at ~38 characters ("Money order, traveler's check or cashier's c…") in all three versions | Wrapped onto two lines in Vega (`labelExpr` split), React (`<tspan>`) and Plotly (`<br>` in tick text) |
+| Responsiveness | Fixed widths, page scrolled sideways on phones | 12-column grid that drops to one column; nav scrolls horizontally; React chart uses a narrower label column under 560 px; long filter dropdowns are capped |
+
+**Checks done after the redesign (headless Chrome, bundled `docs/` site served locally):**
+
+- `malloyyo lint`: all 6 entries ✓.
+- Every page at 1440 px and 420 px: data loads, no page errors, the nav shows the right active page, no sideways scrolling, no "…"-truncated labels in charts. (The only console message was a 404 for `/favicon.ico`.)
+- Loading state sampled every 0.4 s for 5 s after opening Model Evaluation: placeholders only, the empty-data message never appeared.
+- Channel = Phone: KPI cards changed to precision 7.3%, recall 6.1%, F1 0.067; the filter stayed in the URL when clicking React, Plotly and Vega-Lite in the nav.
+- Tooltips: Vega Focused 6 lines / Full detail 16 lines; React Focused card and Full detail `<title>` with 16 lines; Plotly unified box and closest box with all fields.
+
+**Design observations:**
+
+- I first wrote a key finding saying Model A caught "the same 2" International complaints because both F1 values are 0.020. A query showed A caught 3 (of 122 flags) and B caught 2 (of 15). Equal F1 does not mean equal catches. Every number in the findings text needs its own query.
+- malloyyo's own nav bar cannot be configured, so it is hidden with CSS from inside the component. If a later malloyyo version renames its `.dash-nav` class, the old bar will reappear above the new one.
+- Navigation uses the runtime's `navigate` message, so the same code works in `dashboard dev` (iframe) and in the static site.
+- Model B is now dark green and Model A grey; the difference between them still reads without colour (B dots are larger and outlined, and the legend labels both).
+
+No participant or user feedback has been collected on the redesign either; section 10 still applies.

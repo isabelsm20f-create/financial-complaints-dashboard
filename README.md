@@ -263,11 +263,11 @@ Five dashboards are now in the site (`docs/`): the Assignment 5 overview, the ma
 
 ## Main dashboard: `model_evaluation`
 
-Title: *"Use Model B to prioritise complaints at risk of a late response."*
+The site opens on this page. Title: *"Untimely-response prediction: Model B vs baseline."*
 
-- **KPI cards:** precision, recall and F1 for Model B (blue) and Model A (grey), the B − A difference, and what each number is based on (for example "104 of 970 B flags · 21 of 766 A flags"). A strip below shows the sample sizes: complaints evaluated, actually untimely, and flagged by each model. A note appears when fewer than 30 untimely complaints match the filters.
-- **Chart 1:** *"Check the sub-products where Model B's lead disappears."* A dumbbell chart of F1 by sub-product (grey dot = A, blue dot = B, dashed line = Model B overall). Only sub-products with 10 or more untimely responses are shown.
-- **Chart 2:** *"Refresh the high-risk company list: Model B's edge shrinks after 2022."* F1 by year, with the evaluation years shaded. This chart always shows every year, so the Period filter does not apply to it.
+- **KPI cards:** precision, recall and F1 for Model B (forest green) and Model A (grey), the B − A difference, and what each number is based on (for example "104 of 970 B flags · 21 of 766 A flags"). A fourth card shows the sample sizes: complaints evaluated, actually untimely, and flagged by each model. Metric definitions are in the ⓘ hover tips. A note appears when fewer than 30 untimely complaints match the filters.
+- **Chart 1:** *"F1 by sub-product"*. A dumbbell chart (grey dot = A, green dot = B, dashed line = Model B overall). Only sub-products with 10 or more untimely responses are shown.
+- **Chart 2** (next to chart 1): *"F1 by year"*, with the evaluation years shaded. This chart always shows every year, so the Period filter does not apply to it.
 - **Filters:** Period (starts at Evaluation 2023-2024), Sub-product, Issue type and Channel. The Sub-product and Channel lists narrow to match the other filters.
 - **Tooltips:** sub-product, Model B F1, difference from Model A, difference from Model B overall, number of complaints and number of untimely complaints. Every difference is calculated in Malloy (`f1_diff_b_minus_a`, `model_b_f1_vs_overall`, which uses `all()`).
 
@@ -293,14 +293,18 @@ query: segment_f1 is complaints_model -> segment_comparison + {
 | React + SVG | Hand-built SVG, no chart library | about 4 KB |
 | Plotly | `plotly.js-dist-min` from npm, `Plotly.react` | about 4.8 MB |
 
+## Site design
+
+All pages share one design (`dashboards/lib/AppShell.jsx`): a forest-green navigation bar with **Overview, Model Evaluation** and a **Visualization Comparison** group (**Vega-Lite, React, Plotly**), the filters in a horizontal bar right below it, then cards on a warm off-white background. Model Evaluation also has a key-findings list and a collapsible methodology section. The redesign changed only the presentation; the queries, filters and measures are unchanged. Details and before/after notes are in `ASSIGNMENT_NOTES.md`, section 11.
+
 ## Two tooltip designs
 
-Each key-view page has a **Tooltip design** switch: *1 · Full detail* or *2 · Focused*. The choice is saved in the URL, for example `?d=eval_plotly&~tooltip=full`.
+Each key-view page has a tooltip switch: *Focused* or *Full detail*. The choice is saved in the URL, for example `?d=eval_plotly&~tooltip=full`.
 
 | Layer | 1 · Full detail | 2 · Focused |
 |---|---|---|
 | Vega-Lite | All 16 columns, shown as the browser's built-in tooltip | Sub-product, B F1, B − A, B vs overall, complaints, untimely |
-| React + SVG | Built-in SVG `<title>` tooltip with all 16 columns | Custom card: large B F1 in blue, the two differences, then the sample size. The whole row responds to hover. |
+| React + SVG | Built-in SVG `<title>` tooltip with all 16 columns | Custom card: large B F1 in forest green, the two differences, then the sample size. The whole row responds to hover. |
 | Plotly | One box per dot (`hovermode: closest`) with all 16 columns | One box per row (`hovermode: y unified`) comparing A and B |
 
 **Full detail** answers every follow-up question, but it is long, appears after a delay in Vega and React, and covers half the chart in Plotly. **Focused** gives the answer first and is quicker to read, but it hides precision and recall for each segment. The main dashboard uses Focused.

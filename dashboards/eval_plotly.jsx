@@ -7,11 +7,11 @@
 import React, { useEffect, useRef } from "react";
 import Plotly from "plotly.js-dist-min";
 import { useQuery } from "@malloyyo/dashboard";
+import { AppShell, C, Card, FONT, PageHead, QueryState } from "./lib/AppShell.jsx";
 import {
-  ACCENT, NEUTRAL, GRID, MUTED, FULL_FIELDS, fmt, formatField, KeyViewHeader, Status, styles, useTooltipDesign,
+  FILTERS, FULL_FIELDS, MODEL_A, MODEL_B, ModelLegend, TooltipToggle, VersionPanel, fmt, formatField,
+  useTooltipDesign, wrapLabel,
 } from "./lib/evalShared.jsx";
-
-const truncate = (s, n = 38) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function buildFigure(rows, tooltip) {
   const names = rows.map((r) => r.subproduct);
@@ -36,43 +36,43 @@ function buildFigure(rows, tooltip) {
       type: "scatter", mode: "lines", hoverinfo: "skip", showlegend: false,
       x: rows.flatMap((_, i) => [a[i], b[i], null]),
       y: rows.flatMap((r) => [r.subproduct, r.subproduct, null]),
-      line: { color: GRID, width: 4 },
+      line: { color: C.greyLight, width: 5 },
     },
     {
       type: "scatter", mode: "markers", name: "Model A", x: a, y: names,
-      marker: { color: NEUTRAL, size: 13 },
+      marker: { color: MODEL_A, size: 12 },
       ...hover("Model A", a.map((v) => `<b>${fmt.f1(v)}</b>`)),
     },
     {
       type: "scatter", mode: "markers", name: "Model B", x: b, y: names,
-      marker: { color: ACCENT, size: 14 },
+      marker: { color: MODEL_B, size: 14, line: { color: "#fff", width: 1.5 } },
       ...hover("Model B", focusedB),
     },
   ];
 
   const overall = rows[0]?.overall_model_b_f1;
   const layout = {
-    height: rows.length * 38 + 70,
-    margin: { l: 10, r: 24, t: 8, b: 48 },
+    height: rows.length * 40 + 60,
+    margin: { l: 10, r: 20, t: 6, b: 44 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: "system-ui, -apple-system, Segoe UI, sans-serif", size: 12, color: MUTED },
+    font: { family: FONT, size: 12, color: C.muted },
     showlegend: false,
     hovermode: tooltip === "full" ? "closest" : "y unified",
-    hoverlabel: { bgcolor: "#fff", bordercolor: GRID, font: { color: "#111827", size: 13 }, align: "left" },
+    hoverlabel: { bgcolor: "#fff", bordercolor: C.forest, font: { family: FONT, color: C.ink, size: 12.5 }, align: "left" },
     xaxis: {
-      title: { text: "F1 score (higher is better)" }, rangemode: "tozero", tickformat: ".2f",
-      gridcolor: GRID, zeroline: false, fixedrange: true,
+      title: { text: "F1 score", font: { size: 11.5 } }, rangemode: "tozero", tickformat: ".2f",
+      gridcolor: C.greyLight, zeroline: false, fixedrange: true, linecolor: C.line,
     },
     yaxis: {
       categoryorder: "array", categoryarray: [...names].reverse(),
-      tickvals: names, ticktext: names.map((n) => truncate(n)),
-      automargin: true, ticksuffix: "  ", showgrid: false, fixedrange: true,
+      tickvals: names, ticktext: names.map((n) => wrapLabel(n, 30).join("<br>")),
+      tickfont: { color: C.ink }, automargin: true, ticksuffix: "  ", showgrid: false, fixedrange: true,
     },
     shapes:
       overall == null
         ? []
-        : [{ type: "line", xref: "x", yref: "paper", x0: overall, x1: overall, y0: 0, y1: 1, line: { color: ACCENT, dash: "dash", width: 1.5 }, opacity: 0.7 }],
+        : [{ type: "line", xref: "x", yref: "paper", x0: overall, x1: overall, y0: 0, y1: 1, line: { color: C.forest, dash: "dot", width: 1.5 }, opacity: 0.55 }],
   };
   return { data, layout };
 }
@@ -89,14 +89,28 @@ function PlotlyDumbbell({ rows, tooltip }) {
 
 export default function Dashboard({ givens }) {
   const [tooltip, setTooltip] = useTooltipDesign();
-  const { rows, loading, error } = useQuery({ query: "segment_f1", givens });
+  const q = useQuery({ query: "segment_f1", givens });
   return (
-    <div style={styles.page}>
-      <KeyViewHeader library="Plotly" tooltip={tooltip} setTooltip={setTooltip} />
-      <div style={{ ...styles.card, opacity: loading ? 0.5 : 1 }}>
-        <Status loading={loading} error={error} rows={rows} />
-        {rows?.length > 0 && <PlotlyDumbbell rows={rows} tooltip={tooltip} />}
+    <AppShell active="eval_plotly" filters={FILTERS}>
+      <PageHead eyebrow="Visualization Comparison" title="Plotly" sub="F1 by sub-product: same query and filters as the other two versions." />
+      <div className="grid">
+        <Card
+          className="span-8" title="F1 by sub-product" sub="Sub-products with 10+ untimely responses"
+          right={<div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}><ModelLegend /><TooltipToggle value={tooltip} onChange={setTooltip} /></div>}
+        >
+          <QueryState {...q} empty="No sub-product has 10+ untimely responses with these filters.">
+            {q.rows?.length > 0 && <PlotlyDumbbell rows={q.rows} tooltip={tooltip} />}
+          </QueryState>
+        </Card>
+        <div className="span-4">
+          <VersionPanel
+            engine="Plotly (plotly.js-dist-min, npm)"
+            how="Three scatter traces (connector, A, B) and a benchmark shape"
+            design2="One unified box per row comparing A and B, with benchmarks"
+            design1="One box per dot with all 16 columns"
+          />
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }
